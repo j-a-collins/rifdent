@@ -1,0 +1,23 @@
+[
+  {
+    "slug": "ratchet-rate",
+    "title": "ratchet_rate",
+    "date": "2026-12-02",
+    "tags": [
+      "max",
+      "gen~",
+      "synthesis"
+    ],
+    "summary": "a self-playing gen~ engine: steady 8ths and ratchet rolls on an 11.6 ms grid, fm grains, plucked bass."
+  },
+  {
+    "slug": "one-machine",
+    "title": "one machine",
+    "date": "2026-12-01",
+    "tags": [
+      "glsl",
+      "analysis"
+    ],
+    "summary": "how the visual system listens: three time scales, memory, rationed colour."
+  }
+]

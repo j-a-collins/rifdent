@@ -1,0 +1,23 @@
+[
+  {
+    "file": "material-01.webp",
+    "title": "impossible material",
+    "year": "2026",
+    "medium": "raymarched \u00b7 cold",
+    "alt": "Three frames of a dark chrome object combed with fine contour ridges, growing spines from left to right"
+  },
+  {
+    "file": "lattice-01.webp",
+    "title": "structural collapse",
+    "year": "2026",
+    "medium": "instanced geometry \u00b7 ossuary",
+    "alt": "Two frames of a tower of grey fins and blades splintering sideways, the right one strained with red edges"
+  },
+  {
+    "file": "contact-01.webp",
+    "title": "contact sheet",
+    "year": "2026",
+    "medium": "six families",
+    "alt": "Contact sheet with rows of frames from each visual family: ink sheets, scan rows, lattice, material, culture, topology"
+  }
+]

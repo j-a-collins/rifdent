@@ -1,0 +1,24 @@
+{
+  "name": "rifdent",
+  "about": "rifdent is a norwich-based experimental electronic music project exploring the intersection of intricate rhythms, abstract sound design and emotive harmonies.",
+  "links": [
+    {
+      "label": "bandcamp",
+      "url": "https://rifdent.bandcamp.com/"
+    },
+    {
+      "label": "soundcloud",
+      "url": "https://soundcloud.com/rifdent"
+    },
+    {
+      "label": "instagram",
+      "url": "https://www.instagram.com/r_i_f_d_e_n_t/"
+    },
+    {
+      "label": "email",
+      "user": "rifdent.music",
+      "domain": "gmail.com"
+    }
+  ],
+  "footer": ""
+}

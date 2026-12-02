@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rifdent</title>
+<meta name="description" content="rifdent — electronic music. patches, books, images.">
+<meta name="theme-color" content="#0b0b0c">
+<meta name="darkreader-lock">
+<script>(function(){var t;try{t=localStorage.getItem("rifdent-theme")}catch(e){}document.documentElement.dataset.theme=t==="light"?"light":"dark"})()</script>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body data-page="home" class="home">
+<noscript><p class="wrap mono" style="padding-top:28px"><a href="index.html">rifdent</a> · <a href="posts.html">patches</a> · <a href="books.html">books</a> · <a href="gallery.html">gallery</a></p></noscript>
+<div class="hero">
+  <h1 class="visually-hidden">rifdent</h1>
+  <canvas data-visual aria-label="A slowly changing chrome object, rendered live"></canvas>
+  <button type="button" class="listen mono" data-listen aria-pressed="false" title="Let the object hear your microphone">listen</button>
+  <span class="caption mono" aria-hidden="true">f · impossible material</span>
+</div>
+<main><div class="wrap">
+<div class="home-grid">
+  <section>
+    <div class="about" id="about"></div>
+    <ul class="links mono" id="links"></ul>
+  </section>
+  <section>
+    <p class="label mono">patches</p>
+    <ul class="list" id="latest-posts"></ul>
+    <p class="label mono" style="margin-top:48px">books</p>
+    <ul class="list" id="latest-books"></ul>
+  </section>
+</div>
+</div></main>
+<script src="assets/visual.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>
