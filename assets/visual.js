@@ -23,10 +23,12 @@
 
   const FS = `#version 300 es
   precision highp float; precision highp int;
-  uniform vec2 u_res; uniform float u_seed, u_clock, u_frame;
+  uniform vec2 u_res; uniform float u_clock, u_frame;
   uniform float u_impact, u_pressure, u_coherence, u_brightness, u_noise;
   uniform float u_fatigue, u_growth, u_damage, u_presence, u_shock, u_extremity;
-  uniform vec4 u_ev[12]; uniform vec4 u_evb[12];
+  uniform uint u_hseed;
+  // events, precomputed per frame in js: xyz = direction, w = depth; u_es = sharpness
+  uniform vec4 u_ed[12]; uniform float u_es[12]; uniform int u_nev;
   uniform vec3 u_ground, u_shadow, u_metal, u_bone, u_accent; uniform float u_accent_amount;
   uniform vec2 u_focus; uniform float u_zoom;
   uniform float u_steps, u_size, u_comb, u_fibre, u_beads, u_spine;
@@ -35,13 +37,21 @@
 
   float sat(float x){ return clamp(x, 0.0, 1.0); }
   uint pcg(uint v){ uint s = v * 747796405u + 2891336453u; uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
-  float h11(float p){ return float(pcg(uint(int(floor(p))) ^ pcg(uint(u_seed)))) / 4294967295.0; }
-  float h21(vec2 p){ uvec2 q = uvec2(ivec2(floor(p)) + 32768); return float(pcg(q.x ^ pcg(q.y ^ pcg(uint(u_seed))))) / 4294967295.0; }
-  float h31(vec3 p){ uvec3 q = uvec3(ivec3(floor(p)) + 32768); return float(pcg(q.x ^ pcg(q.y ^ pcg(q.z ^ pcg(uint(u_seed)))))) / 4294967295.0; }
+  float h21(vec2 p){ uvec2 q = uvec2(ivec2(floor(p)) + 32768); return float(pcg(q.x ^ pcg(q.y ^ u_hseed))) / 4294967295.0; }
+  // lattice hash: one integer mix per corner (was four nested pcg calls), seed folded in once
+  float h3(ivec3 c){
+    uvec3 q = uvec3(c + 32768);
+    uint x = (q.x * 73856093u) ^ (q.y * 19349663u) ^ (q.z * 83492791u) ^ u_hseed;
+    x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16;
+    return float(x >> 8) * (1.0 / 16777215.0);
+  }
+  uniform vec3 u_hoff;
+  // cheap float lattice hash (no sine) for the noise, which dominates the cost
+  float hf(vec3 p){ p = fract(p * 0.1031 + u_hoff); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
   float vnoise3(vec3 p){
     vec3 i = floor(p), f = fract(p); vec3 u = f * f * (3.0 - 2.0 * f);
-    float a = mix(mix(h31(i), h31(i + vec3(1,0,0)), u.x), mix(h31(i + vec3(0,1,0)), h31(i + vec3(1,1,0)), u.x), u.y);
-    float b = mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), u.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), u.x), u.y);
+    float a = mix(mix(hf(i), hf(i + vec3(1,0,0)), u.x), mix(hf(i + vec3(0,1,0)), hf(i + vec3(1,1,0)), u.x), u.y);
+    float b = mix(mix(hf(i + vec3(0,0,1)), hf(i + vec3(1,0,1)), u.x), mix(hf(i + vec3(0,1,1)), hf(i + vec3(1,1,1)), u.x), u.y);
     return mix(a, b, u.z);
   }
   float fbm3(vec3 p, int oct){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ if (i >= oct) break; s += a * vnoise3(p); p = p * 2.01 + 7.3; a *= 0.5; } return s; }
@@ -54,10 +64,6 @@
     return mix(c, u_bone, smoothstep(0.6, 1.0, v));
   }
 
-  vec3 evdir(int i){
-    vec2 e = (u_ev[i].xy - 0.5) * vec2(2.0, 2.4);
-    return normalize(vec3(e, 0.6 + h11(float(i) + u_evb[i].z * 100.0)));
-  }
   float smin(float a, float b, float k){ float h = sat(0.5 + 0.5 * (b - a) / k); return mix(b, a, h) - k * h * (1.0 - h); }
 
   float sdf(vec3 p, out float fib, out float bead){
@@ -73,28 +79,28 @@
     float incoh = sat(1.0 - u_coherence + u_noise * 0.5);
     fib = ridge;
     core -= u_comb * (0.35 + 0.65 * incoh) * pow(ridge, 5.0) * smoothstep(0.35, 0.0, abs(core));
-    for (int i = 0; i < 12; i++){
-      if (u_evb[i].w < 0.5) continue;
-      float age = u_ev[i].z;
-      float k = u_ev[i].w * exp(-age * 0.9) * smoothstep(0.0, 0.12, age);
-      vec3 d = evdir(i);
-      float a = 1.0 - dot(normalize(q), d);
-      float w = exp(-a * (40.0 + 200.0 * u_evb[i].x) / (1.0 + 0.5 * u_extremity));
-      core -= u_spine * (1.0 + 2.5 * u_extremity) * k * w * (0.25 + 0.2 * u_evb[i].x);
+    if (u_nev > 0){
+      vec3 nq = q / max(length(q), 1e-4);
+      for (int i = 0; i < 12; i++){
+        if (i >= u_nev) break;
+        core -= u_ed[i].w * exp(-(1.0 - dot(nq, u_ed[i].xyz)) * u_es[i]);
+      }
     }
-    vec3 bq = q * u_beads;
-    vec3 c = floor(bq);
-    vec3 f = fract(bq) - 0.5;
-    vec3 j = vec3(h31(c), h31(c + 7.0), h31(c + 13.0)) - 0.5;
-    float present = step(h31(c + 31.0), 0.15 + 0.6 * u_growth + 0.5 * u_damage);
-    float br = (0.14 + 0.14 * h31(c + 3.0)) * present;
-    float bd = (length(f - j * 0.3) - br) / u_beads;
+    // beads: only hashed close to the surface (most march steps are far from it)
     bead = 0.0;
     float near = smoothstep(0.12, 0.0, abs(core));
-    if (present > 0.5 && near > 0.0){
-      float m = smin(core, bd + (1.0 - near) * 0.2, 0.03);
-      bead = step(bd, core + 0.01) * near;
-      core = m;
+    if (near > 0.0){
+      vec3 bq = q * u_beads;
+      ivec3 c = ivec3(floor(bq));
+      if (h3(c + 31) < 0.15 + 0.6 * u_growth + 0.5 * u_damage){
+        vec3 f = fract(bq) - 0.5;
+        vec3 j = vec3(h3(c), h3(c + 7), h3(c + 13)) - 0.5;
+        float br = 0.14 + 0.14 * h3(c + 3);
+        float bd = (length(f - j * 0.3) - br) / u_beads;
+        float m = smin(core, bd + (1.0 - near) * 0.2, 0.03);
+        bead = step(bd, core + 0.01) * near;
+        core = m;
+      }
     }
     return core * 0.55;
   }
@@ -206,7 +212,8 @@
   setPalette();
   window.addEventListener("rifdent:theme", () => { setPalette(); if (reduced) still(); });
   gl.uniform1f(u("u_accent_amount"), 1.0);
-  gl.uniform1f(u("u_seed"), seed);
+  gl.uniform3f(u("u_hoff"), (seed * 0.1731) % 1, (seed * 0.3119) % 1, (seed * 0.5413) % 1);
+  gl.uniform1ui(u("u_hseed"), (Math.imul(seed, 2654435761) ^ 0x9e3779b9) >>> 0);
   for (const k of ["steps", "size", "comb", "fibre", "beads", "spine", "grain", "vignette", "extremity"])
     gl.uniform1f(u(k === "extremity" ? "u_extremity" : "u_" + k), P[k]);
 
@@ -228,7 +235,7 @@
     events.push({
       x: Math.min(0.9, Math.max(0.1, 0.5 + (rnd() - 0.5) * (band > 0.5 ? 0.8 : 0.45) + pan * 0.2)),
       y: Math.min(0.9, Math.max(0.1, 0.5 + (rnd() - 0.5) * (band > 0.5 ? 0.8 : 0.45))),
-      age: 0, strength, band, hash: rnd(),
+      age: 0, strength, band, dz: 0.6 + rnd(),
     });
     D.shock = Math.max(D.shock, Math.min(1, strength));
   }
@@ -303,53 +310,70 @@
     while (events.length && events[0].age > 8) events.shift();
   }
 
-  const EV = new Float32Array(48), EVB = new Float32Array(48);
+  // per-event constants are worked out here once per frame, not per pixel per march step
+  const ED = new Float32Array(48), ES = new Float32Array(12);
+  const spineAmt = P.spine * (1 + 2.5 * P.extremity), sharpDiv = 1 + 0.5 * P.extremity;
   function upload(frame) {
     gl.uniform1f(u("u_clock"), D.clock);
     gl.uniform1f(u("u_frame"), frame);
     for (const k of ["presence", "pressure", "coherence", "brightness", "noise", "impact", "shock", "fatigue", "growth", "damage"])
       gl.uniform1f(u("u_" + k), D[k]);
-    EV.fill(0); EVB.fill(0);
-    events.forEach((e, i) => {
-      EV.set([e.x, e.y, e.age, e.strength], i * 4);
-      EVB.set([e.band, 0, e.hash, 1], i * 4);
-    });
-    gl.uniform4fv(u("u_ev"), EV);
-    gl.uniform4fv(u("u_evb"), EVB);
+    let n = 0;
+    for (const e of events) {
+      const ramp = Math.min(1, e.age / 0.12), k = e.strength * Math.exp(-e.age * 0.9) * ramp * ramp * (3 - 2 * ramp);
+      const depth = spineAmt * k * (0.25 + 0.2 * e.band);
+      if (depth < 1e-4) continue;
+      const x = (e.x - 0.5) * 2, y = (e.y - 0.5) * 2.4, l = Math.hypot(x, y, e.dz);
+      ED.set([x / l, y / l, e.dz / l, depth], n * 4);
+      ES[n] = (40 + 200 * e.band) / sharpDiv;
+      n++;
+    }
+    gl.uniform4fv(u("u_ed"), ED);
+    gl.uniform1fv(u("u_es"), ES);
+    gl.uniform1i(u("u_nev"), n);
   }
 
   // ---------------------------------------------------------------- render
-  let scale = 0.55;   // internal_scale: raymarch smaller, let the browser upscale
+  // internal resolution is a pixel budget, not a fraction of the screen: a large or
+  // high-dpi display no longer means millions of raymarched pixels. the browser upscales.
+  const MAX_BUDGET = 340000, MIN_BUDGET = 120000;
+  let budget = MAX_BUDGET, cssW = 0, cssH = 0;
   function resize() {
-    const r = canvas.getBoundingClientRect();
+    if (!cssW || !cssH) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(64, Math.round(r.width * dpr * scale));
-    const h = Math.max(64, Math.round(r.height * dpr * scale));
+    const s = Math.min(dpr * 0.75, Math.sqrt(budget / (cssW * cssH)));
+    const w = Math.max(64, Math.round(cssW * s)), h = Math.max(64, Math.round(cssH * s));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     gl.viewport(0, 0, w, h);
     gl.uniform2f(u("u_res"), w, h);
-    const aspect = r.width / Math.max(1, r.height);
+    const aspect = cssW / cssH;
     // [composition.*] from the preset: square/portrait 0.9, wide 1.0; slightly above centre
     gl.uniform2f(u("u_focus"), 0.5, aspect < 1 ? 0.54 : 0.5);
     gl.uniform1f(u("u_zoom"), aspect < 1.3 ? 1.0 : 1.25);
   }
+  function measure() { const r = canvas.getBoundingClientRect(); cssW = r.width; cssH = r.height; resize(); }
+  measure();
+  new ResizeObserver(() => { measure(); if (reduced) still(); }).observe(canvas);
 
+  // the material moves slowly, so 30 fps is plenty; this halves (or, on 120/144 Hz
+  // screens, quarters) the gpu work and leaves headroom for scrolling the page
+  const FRAME_MS = 1000 / 30;
   let frame = 0, last = 0, raf = 0, visible = true, t = 0;
   let acc = 0, n = 0;
   function tick(now) {
     raf = requestAnimationFrame(tick);
-    const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
+    if (last && now - last < FRAME_MS - 3) return;
+    const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 30;
     last = now; t += dt; frame++;
     drive(dt, t);
     upload(frame);
-    resize();
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    // adaptive resolution: keep the frame time comfortable on slower machines
+    // adaptive budget: if frames arrive late the gpu is struggling, so render fewer pixels
     acc += dt; n++;
-    if (n === 40) {
+    if (n === 24) {
       const ms = (acc / n) * 1000;
-      if (ms > 26 && scale > 0.3) scale *= 0.85;
-      else if (ms < 17 && scale < 0.75) scale *= 1.08;
+      if (ms > FRAME_MS * 1.15 && budget > MIN_BUDGET) { budget = Math.max(MIN_BUDGET, budget * 0.75); resize(); }
+      else if (ms < FRAME_MS * 1.05 && budget < MAX_BUDGET) { budget = Math.min(MAX_BUDGET, budget * 1.05); resize(); }
       acc = 0; n = 0;
     }
   }
@@ -361,7 +385,7 @@
     // a single still, after some simulated history
     for (let i = 0; i < 600; i++) drive(1 / 30, i / 30);
     D.presence = 1;
-    still(); addEventListener("resize", still);
+    still();
     if (listenBtn) listenBtn.hidden = true;
     return;
   }
