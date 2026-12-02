@@ -1,7 +1,6 @@
 # rifdent — website
 
-A static site with no build step. It's plain HTML, CSS and JavaScript. You add content by editing
-JSON and Markdown files in `content/`, so there's nothing to compile and nothing to install.
+rifdent static site with no build step
 
 ```
 rifdent-site/
