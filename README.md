@@ -1,4 +1,4 @@
-# rifdent — website
+# rifdent - website
 
 rifdent static site with no build step
 
