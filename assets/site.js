@@ -155,6 +155,7 @@
       document.title = `${meta.title} — rifdent`;
       const bits = [
         meta.author && esc(meta.author),
+        meta.year && esc(String(meta.year)),
         fmtDate(meta.date),
         meta.rating && `<span aria-label="${meta.rating} out of 5">${meta.rating}/5</span>`,
         ...(meta.tags || []).map(esc),
