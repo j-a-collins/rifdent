@@ -1,5 +1,16 @@
 [
   {
+    "slug": "lull",
+    "title": "lull",
+    "date": "2026-12-04",
+    "tags": [
+      "max",
+      "gen~",
+      "synthesis"
+    ],
+    "summary": "two resonators that only play into silence: each strikes again once the room has gone quiet."
+  },
+  {
     "slug": "ratchet-rate",
     "title": "ratchet_rate",
     "date": "2026-12-02",
