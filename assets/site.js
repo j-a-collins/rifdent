@@ -48,7 +48,7 @@
   function themeToggle(btn) {
     const root = document.documentElement;
     const label = () => {
-      const t = root.dataset.theme === "light" ? "light" : "dark";
+      const t = root.dataset.theme === "dark" ? "dark" : "light";
       btn.textContent = t === "dark" ? "light" : "dark";
       btn.setAttribute("aria-label", `switch to ${btn.textContent} mode`);
       const meta = $('meta[name="theme-color"]');
@@ -56,7 +56,7 @@
     };
     label();
     btn.addEventListener("click", () => {
-      root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light";
+      root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
       try { localStorage.setItem("rifdent-theme", root.dataset.theme); } catch (e) {}
       label();
       window.dispatchEvent(new Event("rifdent:theme"));
