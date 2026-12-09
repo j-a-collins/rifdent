@@ -14,6 +14,15 @@
   if (!gl) { if (listenBtn) listenBtn.hidden = true; return; }
 
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // with no usable graphics chip (blocked drivers, acceleration turned off) the browser runs
+  // webgl on the cpu: swiftshader, llvmpipe, microsoft basic render driver. live raymarching
+  // is unusable there and drags the whole page down, so those machines get one still frame.
+  const software = (() => {
+    const ext = gl.getExtension("WEBGL_debug_renderer_info");
+    const r = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || "");
+    return /swiftshader|llvmpipe|softpipe|basic render|software/i.test(r);
+  })();
+  let isStill = reduced || software;
   const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const hex = (h) => { h = h.replace("#", ""); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255); };
 
@@ -208,9 +217,10 @@
     gl.uniform3fv(u("u_metal"), palette[2]);
     gl.uniform3fv(u("u_bone"), palette[3]);
     gl.uniform3fv(u("u_accent"), palette[4]);
+    gl.clearColor(palette[0][0], palette[0][1], palette[0][2], 1);
   }
   setPalette();
-  window.addEventListener("rifdent:theme", () => { setPalette(); if (reduced) still(); });
+  window.addEventListener("rifdent:theme", () => { setPalette(); if (isStill) still(); });
   gl.uniform1f(u("u_accent_amount"), 1.0);
   gl.uniform3f(u("u_hoff"), (seed * 0.1731) % 1, (seed * 0.3119) % 1, (seed * 0.5413) % 1);
   gl.uniform1ui(u("u_hseed"), (Math.imul(seed, 2654435761) ^ 0x9e3779b9) >>> 0);
@@ -343,7 +353,9 @@
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const s = Math.min(dpr * 0.75, Math.sqrt(budget / (cssW * cssH)));
     const w = Math.max(64, Math.round(cssW * s)), h = Math.max(64, Math.round(cssH * s));
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    // resizing wipes the canvas to black; fill it with the page ground until the next frame,
+    // so a slow first frame (or a budget change) never flashes a black block in light mode
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; gl.clear(gl.COLOR_BUFFER_BIT); }
     gl.viewport(0, 0, w, h);
     gl.uniform2f(u("u_res"), w, h);
     const aspect = cssW / cssH;
@@ -353,38 +365,67 @@
   }
   function measure() { const r = canvas.getBoundingClientRect(); cssW = r.width; cssH = r.height; resize(); }
   measure();
-  new ResizeObserver(() => { measure(); if (reduced) still(); }).observe(canvas);
+  new ResizeObserver(() => { measure(); if (isStill) still(); }).observe(canvas);
 
   // the material moves slowly, so 30 fps is plenty; this halves (or, on 120/144 Hz
   // screens, quarters) the gpu work and leaves headroom for scrolling the page
   const FRAME_MS = 1000 / 30;
   let frame = 0, last = 0, raf = 0, visible = true, t = 0;
-  let acc = 0, n = 0;
+  let acc = 0, n = 0, slow = 0;
+  const SLOW_MS = FRAME_MS * 2.5;  // under ~12 fps
   function tick(now) {
     raf = requestAnimationFrame(tick);
     if (last && now - last < FRAME_MS - 3) return;
-    const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 30;
+    const gap = last ? now - last : 0;
+    const dt = last ? Math.min(0.1, gap / 1000) : 1 / 30;
     last = now; t += dt; frame++;
     drive(dt, t);
     upload(frame);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    // adaptive budget: if frames arrive late the gpu is struggling, so render fewer pixels
-    acc += dt; n++;
-    if (n === 24) {
-      const ms = (acc / n) * 1000;
-      if (ms > FRAME_MS * 1.15 && budget > MIN_BUDGET) { budget = Math.max(MIN_BUDGET, budget * 0.75); resize(); }
-      else if (ms < FRAME_MS * 1.05 && budget < MAX_BUDGET) { budget = Math.min(MAX_BUDGET, budget * 1.05); resize(); }
+    // adaptive budget: if frames arrive late the gpu is struggling, so render fewer pixels.
+    // measured on the real frame gap, over 24 frames or 1.5 s, whichever comes first.
+    if (!gap) return;
+    acc += gap; n++;
+    if (n >= 24 || (n >= 6 && acc >= 1500)) {
+      const ms = acc / n;
+      // late frames can also mean the browser is throttling the tab (power saving, an
+      // embedded view), so a very slow window is confirmed by timing one real draw
+      if (ms > SLOW_MS && probe() > SLOW_MS) {
+        if (budget > MIN_BUDGET) { budget = MIN_BUDGET; resize(); slow = 0; }
+        else if (++slow >= 2) { freeze(); return; }
+      }
+      else if (ms > SLOW_MS) { slow = 0; }
+      else if (ms > FRAME_MS * 1.15 && budget > MIN_BUDGET) { budget = Math.max(MIN_BUDGET, budget * 0.75); resize(); slow = 0; }
+      else { slow = 0; if (ms < FRAME_MS * 1.05 && budget < MAX_BUDGET) { budget = Math.min(MAX_BUDGET, budget * 1.05); resize(); } }
       acc = 0; n = 0;
     }
   }
+  // time one frame on the gpu: readPixels waits for the draw to finish
+  const px = new Uint8Array(4);
+  function probe() {
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const t0 = performance.now();
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return performance.now() - t0;
+  }
   function still() { resize(); upload(1); gl.drawArrays(gl.TRIANGLES, 0, 3); }
-  const start = () => { if (!raf && visible && !document.hidden) { last = 0; raf = requestAnimationFrame(tick); } };
+  const start = () => { if (!raf && !isStill && visible && !document.hidden) { last = 0; acc = 0; n = 0; raf = requestAnimationFrame(tick); } };
   const stop = () => { cancelAnimationFrame(raf); raf = 0; };
+  // still too slow at the smallest budget: the machine can't animate this, so keep the
+  // current frame and stop. the page stays responsive; the object just stops moving.
+  function freeze() {
+    stop(); isStill = true;
+    if (audio) { audio.stream.getTracks().forEach((tr) => tr.stop()); audio.ctx.close(); audio = null; }
+    if (listenBtn) listenBtn.hidden = true;
+    still();
+  }
 
-  if (reduced) {
+  if (isStill) {
     // a single still, after some simulated history
     for (let i = 0; i < 600; i++) drive(1 / 30, i / 30);
     D.presence = 1;
+    if (software) budget = MIN_BUDGET;
     still();
     if (listenBtn) listenBtn.hidden = true;
     return;
