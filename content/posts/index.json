@@ -1,5 +1,17 @@
 [
   {
+    "slug": "rifdent-vox",
+    "title": "rifdent vox",
+    "date": "2026-12-09",
+    "tags": [
+      "max",
+      "gen~",
+      "synthesis",
+      "voice"
+    ],
+    "summary": "a synthetic voice built from the vocal folds up: drifting, breathing, and repeating in exponential time."
+  },
+  {
     "slug": "lull",
     "title": "lull",
     "date": "2026-12-04",
