@@ -1,5 +1,16 @@
 [
   {
+    "slug": "reco",
+    "title": "reco",
+    "date": "2026-12-17",
+    "tags": [
+      "python",
+      "blender",
+      "video"
+    ],
+    "summary": "software that turns a finished track into a film: a machine knocked apart by kicks and put back together by synths."
+  },
+  {
     "slug": "rifdent-vox",
     "title": "rifdent vox",
     "date": "2026-12-09",
